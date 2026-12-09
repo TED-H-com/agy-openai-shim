@@ -49,6 +49,9 @@ _AUTH_MARKERS = (
     "not authenticated", "not signed in", "token has been expired", "token expired",
     "reauth", "login required", "unauthorized", "authentication failed",
     "authentication required", "not logged in",
+    # 2026-12-09: account-level "cannot serve this model" errors -> fail over + cooldown
+    "not eligible for antigravity", "eligibility check failed",
+    "not recognized as a known model", "is not supported for model",
 )
 
 
