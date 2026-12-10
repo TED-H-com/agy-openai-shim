@@ -12,6 +12,8 @@ Env:
   ANTIGRAVITY_POOL_STRATEGY       fill_first
   ANTIGRAVITY_POOL_STATE_DIR      pool state/events log dir
   AGY_SHIM_TIMEOUT                per-request seconds (default 900)
+  ANTIGRAVITY_CONVERSATION_RETENTION_DAYS    prune agy conversations/*.db older than N days (default 14; <=0 off)
+  ANTIGRAVITY_CONVERSATION_RETENTION_DRYRUN  1 = log what would be pruned, delete nothing
 """
 from __future__ import annotations
 
@@ -30,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "agy"))
 
 import accounts as agy_pool  # noqa: E402
 from client import AntigravityClient  # noqa: E402
+import retention as agy_retention  # noqa: E402
 
 logging.basicConfig(level=os.getenv("AGY_SHIM_LOGLEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -197,6 +200,7 @@ def main():
     accts = agy_pool.discover_accounts()
     log.info("agy-openai-shim on %s:%d accounts=%s strategy=%s", host, port,
              [a.name for a in accts], agy_pool.strategy())
+    agy_retention.start_background(WORKDIR)
     srv = ThreadingHTTPServer((host, port), Handler)
     srv.daemon_threads = True
     srv.serve_forever()
