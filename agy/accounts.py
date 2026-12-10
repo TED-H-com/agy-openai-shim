@@ -53,6 +53,12 @@ _AUTH_MARKERS = (
     "not eligible for antigravity", "eligibility check failed",
     "not recognized as a known model", "is not supported for model",
 )
+# 2026-12-10: connection-level failures (worker pipe/socket died) -> fail over + SHORT cooldown
+_CONNECTION_MARKERS = (
+    "broken pipe", "connection reset", "connection aborted", "connection closed",
+    "remote end closed connection", "remotedisconnected", "unexpected eof",
+    "[errno 32]", "[errno 104]", "[errno 103]",
+)
 
 
 class AgyTransientError(RuntimeError):
@@ -163,6 +169,9 @@ def classify_error(exc: BaseException | str) -> str | None:
         return "auth"
     if isinstance(exc, AgyTransientError) or "antigravity transient error:" in text:
         return "transient"
+    if (isinstance(exc, (ConnectionError, EOFError))  # Broken/Reset/Aborted, RemoteDisconnected
+            or any(marker in text for marker in _CONNECTION_MARKERS)):
+        return "connection"
     return None
 
 
@@ -254,7 +263,7 @@ def mark_success(account: Account, model: str | None = None) -> None:
 
 
 def mark_failure(account: Account, kind: str | None, error: BaseException | str) -> None:
-    """Record a failed attempt; quota/auth failures put the account in cooldown."""
+    """Record a failed attempt; quota/auth/connection failures put the account in cooldown."""
     cooldown = 0.0
     source = ""
     if kind == "quota":
@@ -270,6 +279,8 @@ def mark_failure(account: Account, kind: str | None, error: BaseException | str)
             source = " source=fallback"
     elif kind == "auth":
         cooldown = _env_float("ANTIGRAVITY_POOL_AUTH_COOLDOWN", 3600.0)
+    elif kind == "connection":
+        cooldown = _env_float("ANTIGRAVITY_POOL_CONNECTION_COOLDOWN", 600.0)
     with _locked_state() as state:
         entry = _entry(state, account.name)
         entry["failures"] += 1
